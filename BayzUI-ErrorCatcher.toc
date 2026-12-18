@@ -1,0 +1,44 @@
+## Interface: 16001
+## Title: BayzUI - Error Catcher
+## Title-enUS: BayzUI - Error Catcher
+## Title-koKR: BayzUI - Error Catcher
+## Title-deDE: BayzUI - Error Catcher
+## Title-frFR: BayzUI - Error Catcher
+## Title-esES: BayzUI - Error Catcher
+## Title-esMX: BayzUI - Error Catcher
+## Title-ruRU: BayzUI - Error Catcher
+## Title-zhCN: BayzUI - Error Catcher
+## Title-zhTW: BayzUI - Error Catcher
+## Notes: Collects Lua errors, blocked addon actions and warnings in a window you can copy from. (/bzerr)
+## Notes-enUS: Collects Lua errors, blocked addon actions and warnings in a window you can copy from. (/bzerr)
+## Notes-koKR: Lua 오류·애드온 동작 차단·경고를 창에 모아 보여 주고 복사할 수 있게 합니다. (/bzerr, /오류)
+## Notes-deDE: Sammelt Lua-Fehler, blockierte Addon-Aktionen und Warnungen in einem Fenster zum Kopieren. (/bzerr)
+## Notes-frFR: Rassemble les erreurs Lua, actions bloquées et avertissements dans une fenêtre copiable. (/bzerr)
+## Notes-esES: Reúne errores de Lua, acciones bloqueadas y avisos en una ventana para copiar. (/bzerr)
+## Notes-esMX: Reúne errores de Lua, acciones bloqueadas y avisos en una ventana para copiar. (/bzerr)
+## Notes-ruRU: Собирает ошибки Lua, заблокированные действия и предупреждения в окне для копирования. (/bzerr)
+## Notes-zhCN: 在可复制的窗口中收集 Lua 错误、被阻止的插件动作和警告。(/bzerr)
+## Notes-zhTW: 在可複製的視窗中收集 Lua 錯誤、被阻止的插件動作和警告。(/bzerr)
+## X-License: GPL-3.0
+## X-Website: https://github.com/BayzUI/BayzUI-ErrorCatcher
+## Author: BayzUI
+## Version: 1.0.0
+## Category: BayzUI
+## X-Donate: https://buymeacoffee.com/qqhrqqhr2
+## IconTexture: Interface\AddOns\BayzUI-ErrorCatcher\Media\Icon
+## AddonCompartmentFunc: BayzUI_ErrorCatcher_OnAddonCompartmentClick
+## X-Curse-Project-ID: 1785737
+## SavedVariables: BayzUI_ErrorCatcherDB, BayzUI_ErrorCatcherLog, BayzUI_SharedData, BayzUI_ShareStore_ErrorCatcher
+## OptionalDeps: Blizzard_PTRFeedback
+
+Libs\BayzUIGamePad\GamePad.lua
+Libs\BayzUISkin\Skin.lua
+Libs\BayzUIShare\Share.lua
+Libs\BayzUISettings\Settings.lua
+Core\Init.lua
+Core\Locales.lua
+Core\UIKit.lua
+Modules\Capture.lua
+Modules\IssueReport.lua
+UI\LanguageDropdown.lua
+UI\MainWindow.lua
