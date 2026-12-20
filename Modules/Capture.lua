@@ -28,6 +28,97 @@ local function addonFromText(text)
     return text:match("[Aa]dd[Oo]ns[/\\]([^/\\]+)[/\\]")
 end
 
+local function normalizeKey(text)
+    if type(text) ~= "string" then return "?" end
+    return (text:gsub("0[xX]%x+", "0x..."))
+end
+ns.NormalizeErrorKey = normalizeKey
+
+local function sortByLastDesc(a, b)
+    return (a.last or 0) > (b.last or 0)
+end
+
+local function sortByAddonAsc(a, b)
+    return a.addon < b.addon
+end
+
+local cachedSessionCount, cachedSessionId, cachedLogRef, cachedLogLen = 0, nil, nil, -1
+local sessionCountDirty = true
+
+local function invalidateSessionCount()
+    sessionCountDirty = true
+end
+
+function ns.IsAddonMuted(addon)
+    if type(addon) ~= "string" or addon == "" or addon == "?" then return false end
+    local muted = ns.db and ns.db.mutedAddons
+    return type(muted) == "table" and muted[addon] == true
+end
+
+function ns.SetAddonMuted(addon, state)
+    if type(addon) ~= "string" or addon == "" or addon == "?" or not ns.db then return false end
+    if type(ns.db.mutedAddons) ~= "table" then ns.db.mutedAddons = {} end
+    ns.db.mutedAddons[addon] = state and true or nil
+    invalidateSessionCount()
+    if ns.RefreshWindow then ns.RefreshWindow() end
+    return true
+end
+
+function ns.MutedAddons()
+    local out = {}
+    local muted = ns.db and ns.db.mutedAddons
+    if type(muted) == "table" then
+        for name, on in pairs(muted) do
+            if on and type(name) == "string" and name ~= "" then
+                out[#out + 1] = name
+            end
+        end
+    end
+    table.sort(out)
+    return out
+end
+
+function ns.UnmuteAllAddons()
+    if ns.db and type(ns.db.mutedAddons) == "table" then
+        wipe(ns.db.mutedAddons)
+    end
+    invalidateSessionCount()
+    if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
+function ns.IsKeyIgnored(key)
+    if type(key) ~= "string" or key == "" then return false end
+    local ignored = ns.db and ns.db.ignoredKeys
+    return type(ignored) == "table" and ignored[key] == true
+end
+
+function ns.SetKeyIgnored(key, state)
+    if type(key) ~= "string" or key == "" or not ns.db then return false end
+    if type(ns.db.ignoredKeys) ~= "table" then ns.db.ignoredKeys = {} end
+    ns.db.ignoredKeys[key] = state and true or nil
+    invalidateSessionCount()
+    if ns.RefreshWindow then ns.RefreshWindow() end
+    return true
+end
+
+function ns.IgnoredKeyCount()
+    local ignored = ns.db and ns.db.ignoredKeys
+    if type(ignored) ~= "table" then return 0 end
+    local n = 0
+    for _, on in pairs(ignored) do
+        if on then n = n + 1 end
+    end
+    return n
+end
+
+function ns.ClearIgnoredKeys()
+    if ns.db and type(ns.db.ignoredKeys) == "table" then
+        wipe(ns.db.ignoredKeys)
+    end
+    invalidateSessionCount()
+    if ns.RefreshWindow then ns.RefreshWindow() end
+end
+
 function ns.OnNewError(fn)
     listeners[#listeners + 1] = fn
 end
@@ -195,6 +286,7 @@ local function mergeEntry(old, entry)
 end
 
 local function store(entry)
+    if ns.IsAddonMuted(entry.addon) or ns.IsKeyIgnored(entry.key) then return end
     local log = getLog()
     local session = ns.db and ns.db.session or 0
     local old = findEntry(entry.key, session)
@@ -208,6 +300,7 @@ local function store(entry)
     log[#log + 1] = entry
     if indexSession == session and indexLog == log and entry.key then index[entry.key] = entry end
     prune(log)
+    invalidateSessionCount()
     ns.unseen = ns.unseen + 1
     if chatNotice then pcall(chatNotice, entry) end
     notify()
@@ -239,7 +332,7 @@ local function record(kind, message, stack, locals, addon, context)
         first = now(),
         last = now(),
     }
-    entry.key = kind .. "\001" .. message
+    entry.key = kind .. "\001" .. normalizeKey(message)
     if ns.db then
         store(entry)
     elseif pendingByKey[entry.key] then
@@ -253,10 +346,11 @@ end
 ns.Record = record
 
 local function countKnownError(message)
-    local key = "error\001" .. clip(safeString(message) or "?", MAX_MESSAGE)
+    local key = "error\001" .. normalizeKey(clip(safeString(message) or "?", MAX_MESSAGE))
     local old
     if ns.db then old = findEntry(key, ns.db.session or 0) else old = pendingByKey[key] end
     if not old or not old.stack or old.stack == "" then return false end
+    if ns.IsAddonMuted(old.addon) or ns.IsKeyIgnored(old.key) then return true end
     if (not old.locals or old.locals == "") and type(debuglocals) == "function" then return false end
     old.count = (old.count or 1) + 1
     old.last = now()
@@ -344,7 +438,15 @@ local function frameName(f)
     end)
     name = ok and safeString(name) or nil
     if not name or name == "" then return nil end
-    if #name > 200 then name = "..." .. name:sub(-200) end
+    if #name > 200 then
+        local start = #name - 199
+        while start <= #name do
+            local byte = name:byte(start)
+            if byte < 128 or byte >= 192 then break end
+            start = start + 1
+        end
+        name = "..." .. name:sub(start)
+    end
     return name
 end
 local function blockedContext()
@@ -424,27 +526,172 @@ frame:SetScript("OnEvent", function(_, event, ...)
     record("blocked", text, blockedStack(), nil, safeString(addonName), blockedContext())
 end)
 
-function ns.GetEntries()
+local function addonVersionOf(addonName)
+    if type(addonName) ~= "string" or addonName == "" or addonName == "?" then return nil end
+    local getter = (C_AddOns and C_AddOns.GetAddOnMetadata) or _G.GetAddOnMetadata
+    if type(getter) ~= "function" then return nil end
+    local ok, ver = pcall(getter, addonName, "Version")
+    if ok and not (type(_G.issecretvalue) == "function" and _G.issecretvalue(ver))
+        and type(ver) == "string" and ver ~= "" and not ver:find("^@") then
+        return ver
+    end
+    return nil
+end
+
+function ns.FormatMarkdownReport(entry)
+    if type(entry) ~= "table" then return "" end
+    local addon = entry.addon or "?"
+    local addonVer = addonVersionOf(addon)
+    local kindLabel = ns.L and ns:L("kind_" .. (entry.kind or "error")) or (entry.kind or "error")
+    local wowVer, wowBuild, _, tocVer = "", "", "", ""
+    if type(_G.GetBuildInfo) == "function" then
+        local ok, v, b, _, t = pcall(_G.GetBuildInfo)
+        if ok then
+            wowVer = safeString(v) or ""
+            wowBuild = safeString(b) or ""
+            tocVer = safeString(t) or ""
+        end
+    end
+    local locale = (type(_G.GetLocale) == "function" and safeString(_G.GetLocale())) or "unknown"
+    local buildLine = wowVer ~= "" and string.format("%s (%s, TOC %s)", wowVer, wowBuild, tocVer) or "unknown"
+    local headerAddon = addonVer and (addon .. " (v" .. addonVer .. ")") or addon
+    local lines = {
+        string.format("### [%s] %s", kindLabel, headerAddon),
+        string.format("- **WoW Build**: %s | **Locale**: %s", buildLine, locale),
+        string.format("- **Count**: x%d | **Session**: #%d", tonumber(entry.count) or 1, tonumber(entry.session) or 0),
+    }
+    if entry.context and entry.context ~= "" then
+        lines[#lines + 1] = "- **Context**: " .. entry.context
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "**Message**"
+    lines[#lines + 1] = "```lua"
+    lines[#lines + 1] = entry.message or ""
+    lines[#lines + 1] = "```"
+    if entry.stack and entry.stack ~= "" then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "**Stack Trace**"
+        lines[#lines + 1] = "```lua"
+        lines[#lines + 1] = entry.stack
+        lines[#lines + 1] = "```"
+    end
+    if entry.locals and entry.locals ~= "" then
+        lines[#lines + 1] = ""
+        lines[#lines + 1] = "**Locals**"
+        lines[#lines + 1] = "```lua"
+        lines[#lines + 1] = entry.locals
+        lines[#lines + 1] = "```"
+    end
+    return table.concat(lines, "\n")
+end
+
+local function matchesSearch(entry, needle)
+    if not needle or needle == "" then return true end
+    local addon = (entry.addon or ""):lower()
+    if addon:find(needle, 1, true) then return true end
+    local msg = (entry.message or ""):lower()
+    if msg:find(needle, 1, true) then return true end
+    if entry.stack and entry.stack:lower():find(needle, 1, true) then return true end
+    if entry.context and entry.context:lower():find(needle, 1, true) then return true end
+    return false
+end
+
+function ns.GetEntries(filter)
     local out = {}
     local db = ns.db
     if not db then return out end
+    local wantKind = filter and filter.kind
+    if wantKind == "all" or wantKind == "" then wantKind = nil end
+    local wantAddon = filter and filter.addon
+    if wantAddon == "all" or wantAddon == "" then wantAddon = nil end
+    local needle = filter and type(filter.search) == "string" and filter.search:lower():gsub("^%s+", ""):gsub("%s+$", "") or nil
+    if needle == "" then needle = nil end
+
     for _, entry in ipairs(getLog()) do
         local inSession = entry.session == db.session
-        if (db.showOlder or inSession) and (not db.onlyBayzUI or (entry.addon or ""):find("^BayzUI")) then
+        local addon = entry.addon or "?"
+        if (db.showOlder or inSession)
+            and (not ns.IsAddonMuted(addon))
+            and (not ns.IsKeyIgnored(entry.key))
+            and (not db.onlyBayzUI or addon:find("^BayzUI"))
+            and (not wantKind or (entry.kind or "error") == wantKind)
+            and (not wantAddon or addon == wantAddon)
+            and matchesSearch(entry, needle) then
             out[#out + 1] = entry
         end
     end
-    table.sort(out, function(a, b) return (a.last or 0) > (b.last or 0) end)
+    table.sort(out, sortByLastDesc)
+    return out
+end
+
+function ns.GetKnownAddons()
+    local counts = {}
+    local db = ns.db
+    if db then
+        for _, entry in ipairs(getLog()) do
+            local inSession = entry.session == db.session
+            local addon = entry.addon or "?"
+            if (db.showOlder or inSession)
+                and (not ns.IsAddonMuted(addon))
+                and (not ns.IsKeyIgnored(entry.key))
+                and (not db.onlyBayzUI or addon:find("^BayzUI")) then
+                counts[addon] = (counts[addon] or 0) + 1
+            end
+        end
+    end
+    local out = {}
+    for name, count in pairs(counts) do
+        out[#out + 1] = { addon = name, count = count }
+    end
+    table.sort(out, sortByAddonAsc)
     return out
 end
 
 function ns.SessionCount()
-    local count = 0
     if not ns.db then return 0 end
-    for _, entry in ipairs(getLog()) do
-        if entry.session == ns.db.session then count = count + 1 end
+    local log = getLog()
+    local session = ns.db.session
+    if not sessionCountDirty and cachedSessionId == session and cachedLogRef == log and cachedLogLen == #log then
+        return cachedSessionCount
     end
+    local count = 0
+    for _, entry in ipairs(log) do
+        if entry.session == session and not ns.IsAddonMuted(entry.addon) and not ns.IsKeyIgnored(entry.key) then count = count + 1 end
+    end
+    cachedSessionCount, cachedSessionId, cachedLogRef, cachedLogLen = count, session, log, #log
+    sessionCountDirty = false
     return count
+end
+
+function ns.SessionStats()
+    local log = getLog()
+    local stats = {
+        sessionCount = 0,
+        bayzuiCount = 0,
+        topAddon = nil,
+        topCount = 0,
+        totalStored = #log,
+        maxEntries = ns.MAX_ENTRIES or 300,
+    }
+    if not ns.db then return stats end
+    local session = ns.db.session
+    local counts = {}
+    for _, entry in ipairs(log) do
+        if entry.session == session and not ns.IsAddonMuted(entry.addon) and not ns.IsKeyIgnored(entry.key) then
+            stats.sessionCount = stats.sessionCount + 1
+            local addon = entry.addon or "?"
+            if addon:find("^BayzUI") then
+                stats.bayzuiCount = stats.bayzuiCount + 1
+            end
+            local nextCount = (counts[addon] or 0) + 1
+            counts[addon] = nextCount
+            if nextCount > stats.topCount or (nextCount == stats.topCount and (not stats.topAddon or addon < stats.topAddon)) then
+                stats.topAddon = addon
+                stats.topCount = nextCount
+            end
+        end
+    end
+    return stats
 end
 
 function ns.RemoveEntry(entry)
@@ -453,12 +700,14 @@ function ns.RemoveEntry(entry)
         if e == entry then table.remove(log, i) break end
     end
     if entry and entry.key and index[entry.key] == entry then index[entry.key] = nil end
+    invalidateSessionCount()
     flushNotify()
 end
 
 function ns.ClearLog()
     wipe(getLog())
     index, indexSession = {}, nil
+    invalidateSessionCount()
     ns.unseen = 0
     flushNotify()
 end
@@ -492,7 +741,7 @@ chatNotice = function(entry)
     end
     lastNotice = t
     local first = (entry.message or ""):match("^[^\n]*") or ""
-    if #first > 120 then first = first:sub(1, 117) .. "..." end
+    first = clip(first, 120)
     local more = held > 0 and string.format(ns:L("noticeMore"), held) or ""
     held = 0
     ns.Print(string.format(ns:L("notice"), entry.addon or "?", first) .. more)

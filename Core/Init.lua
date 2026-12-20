@@ -33,6 +33,8 @@ ns.DEFAULTS = {
     onlyBayzUI   = false,
     showOlder   = false,
     hideIssueReport = true,
+    mutedAddons = {},
+    ignoredKeys = {},
     frames      = {},
 }
 
@@ -96,6 +98,8 @@ function ns:InitDB()
         if db[key] == nil then db[key] = (type(value) == "table") and {} or value end
     end
     if type(db.frames) ~= "table" then db.frames = {} end
+    if type(db.mutedAddons) ~= "table" then db.mutedAddons = {} end
+    if type(db.ignoredKeys) ~= "table" then db.ignoredKeys = {} end
     db.session = (tonumber(db.session) or 0) + 1
     self.db = db
     if ns.OnDBReady then ns.OnDBReady() end

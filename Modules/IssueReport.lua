@@ -1,8 +1,12 @@
 local _, ns = ...
 local type, ipairs, pcall = type, ipairs, pcall
 
+local function isSecret(value)
+    return type(_G.issecretvalue) == "function" and _G.issecretvalue(value) and true or false
+end
+
 local function plain(value)
-    if issecretvalue and issecretvalue(value) then return nil end
+    if isSecret(value) then return nil end
     return value
 end
 
@@ -120,34 +124,55 @@ local function isScreenTooltip(tip)
     return true
 end
 
-function ns.RemoveBugLine(tip)
-    if not ns.ShouldHideIssueReport() or not isScreenTooltip(tip) then return end
+local cleaning = setmetatable({}, { __mode = "k" })
+
+function ns.RemoveBugLine(tip, fromOnShow)
+    if not ns.ShouldHideIssueReport() or not isScreenTooltip(tip) or cleaning[tip] then return end
     local tipName = tip.GetName and plain(tip:GetName())
     if type(tipName) ~= "string" or not tip.NumLines then return end
+    local okLines, numLines = pcall(tip.NumLines, tip)
+    if not okLines or isSecret(numLines) or type(numLines) ~= "number" or numLines < 2 then return end
     local changed = false
-    for index = (tip:NumLines() or 0), 2, -1 do
+    for index = numLines, 2, -1 do
         local left = _G[tipName .. "TextLeft" .. index]
-        local text = left and plain(left:GetText())
-        if type(text) == "string" and text ~= "" and isBugLine(stripColors(text)) then
+        local okRaw, raw
+        if left and left.GetText then
+            okRaw, raw = pcall(left.GetText, left)
+        end
+        if okRaw and not isSecret(raw) and type(raw) == "string" and raw ~= "" and isBugLine(stripColors(raw)) then
             hideRow(tip, left)
             changed = true
             local prev = _G[tipName .. "TextLeft" .. (index - 1)]
-            local prevText = prev and plain(prev:GetText())
-            if prev and (not prevText or prevText == "" or prevText == " ") then hideRow(tip, prev) end
+            if prev and prev.GetText then
+                local okPrev, rawPrev = pcall(prev.GetText, prev)
+                if okPrev and not isSecret(rawPrev) then
+                    if rawPrev == nil or rawPrev == "" or rawPrev == " " then
+                        hideRow(tip, prev)
+                    end
+                end
+            end
         end
     end
-    if changed and tip:IsShown() then pcall(tip.Show, tip) end
-end
-
-for _, tip in ipairs({ GameTooltip, ItemRefTooltip }) do
-    if tip and tip.HookScript then
-        tip:HookScript("OnShow", function(self) ns.RemoveBugLine(self) end)
+    if changed and not fromOnShow and tip.IsShown and tip:IsShown() then
+        cleaning[tip] = true
+        pcall(tip.Show, tip)
+        cleaning[tip] = nil
     end
 end
+
+local postCallHooked = false
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and TooltipDataProcessor.AllTypes then
-    pcall(TooltipDataProcessor.AddTooltipPostCall, TooltipDataProcessor.AllTypes, function(tip)
-        ns.RemoveBugLine(tip)
+    postCallHooked = pcall(TooltipDataProcessor.AddTooltipPostCall, TooltipDataProcessor.AllTypes, function(tip)
+        ns.RemoveBugLine(tip, false)
     end)
+end
+if not postCallHooked then
+    for _, tipName in ipairs({ "GameTooltip", "ItemRefTooltip" }) do
+        local tip = _G[tipName]
+        if tip and tip.HookScript then
+            tip:HookScript("OnShow", function(self) ns.RemoveBugLine(self, true) end)
+        end
+    end
 end
 
 local frame = CreateFrame("Frame")

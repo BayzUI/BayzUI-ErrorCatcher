@@ -143,21 +143,62 @@ end
 
 local function rgba(c) return c[1], c[2], c[3], c[4] or 1 end
 
+local BUTTON_TONES = {
+    red = {
+        bg      = { 0.227, 0.110, 0.118, 0.98 },
+        hover   = { 0.320, 0.145, 0.155, 1.00 },
+        border  = { 0.878, 0.388, 0.361, 1.00 },
+        text    = { 1.000, 0.960, 0.950, 1.00 },
+        skin    = "red",
+    },
+    gold = {
+        bg      = { 0.212, 0.165, 0.094, 0.98 },
+        hover   = { 0.285, 0.220, 0.120, 1.00 },
+        border  = { 0.898, 0.690, 0.290, 1.00 },
+        text    = { 0.980, 0.880, 0.620, 1.00 },
+        skin    = "gold",
+    },
+    blue = {
+        bg      = { 0.114, 0.188, 0.235, 0.98 },
+        hover   = { 0.155, 0.245, 0.305, 1.00 },
+        border  = { 0.294, 0.784, 0.910, 1.00 },
+        text    = { 0.929, 0.957, 0.969, 1.00 },
+        skin    = "blue",
+    },
+    green = {
+        bg      = { 0.110, 0.212, 0.165, 0.98 },
+        hover   = { 0.145, 0.275, 0.212, 1.00 },
+        border  = { 0.337, 0.784, 0.588, 1.00 },
+        text    = { 0.929, 0.957, 0.969, 1.00 },
+        skin    = "green",
+    },
+}
+BUTTON_TONES.orange = BUTTON_TONES.gold
+
 local function paintButton(b)
     local S = ns.Style
     local hover = b.hover
+    local tone = b.tone and BUTTON_TONES[b.tone] or nil
     if not b.enabledState then
         b:SetBackdropColor(rgba(S.bgSecondary))
         b:SetBackdropBorderColor(rgba(S.border))
         b.label:SetTextColor(rgba(S.disabled))
+        if b.__bzSkinFace and b.__bzSkinFace.SetAlpha then b.__bzSkinFace:SetAlpha(0.45) end
+    elseif tone then
+        b:SetBackdropColor(rgba(hover and tone.hover or tone.bg))
+        b:SetBackdropBorderColor(rgba(tone.border))
+        b.label:SetTextColor(rgba(tone.text))
+        if b.__bzSkinFace and b.__bzSkinFace.SetAlpha then b.__bzSkinFace:SetAlpha(hover and 1 or 0.95) end
     elseif b.active or b.accent then
         b:SetBackdropColor(rgba(hover and S.bgAccentHot or S.bgAccent))
         b:SetBackdropBorderColor(rgba(S.accent))
         b.label:SetTextColor(rgba(b.activeColor or S.accent))
+        if b.__bzSkinFace and b.__bzSkinFace.SetAlpha then b.__bzSkinFace:SetAlpha(1) end
     else
         b:SetBackdropColor(rgba(hover and S.bgHover or S.bgSecondary))
         b:SetBackdropBorderColor(rgba(hover and S.accent or S.border))
         b.label:SetTextColor(rgba(S.textBody))
+        if b.__bzSkinFace and b.__bzSkinFace.SetAlpha then b.__bzSkinFace:SetAlpha(1) end
     end
 end
 
@@ -167,12 +208,22 @@ function UIKit:CreateButton(parent, width, height, text, accent, fontObject)
     self:ApplyBackdrop(b)
     b.label = b:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlight")
     b.label:SetPoint("CENTER")
-    b.accent = accent and true or false
+    local toneName = type(accent) == "string" and accent or nil
+    b.tone = toneName
+    b.accent = (accent == true)
     b.enabledState = true
     b.fontSize = fontObject == "GameFontHighlightSmall" and 11 or 12
     function b:SetLabel(value)
         self.text = value or ""
         ns.FitText(self.label, self.text, self:GetWidth() - 10, self.fontSize, 8)
+    end
+    function b:SetTone(value)
+        self.tone = type(value) == "string" and value or nil
+        if ns.Skin then
+            local t = self.tone and BUTTON_TONES[self.tone]
+            ns.Skin.Button(self, t and t.skin or (self.accent and "green" or "steel"))
+        end
+        paintButton(self)
     end
     function b:SetActive(value)
         self.active = value and true or false
@@ -182,7 +233,7 @@ function UIKit:CreateButton(parent, width, height, text, accent, fontObject)
     function b:SetEnabledState(value)
         self.enabledState = value and true or false
         self:SetEnabled(self.enabledState)
-        if ns.Skin then ns.Skin.Select(self, self.active and self.enabledState) end
+        if ns.Skin and not self.tone then ns.Skin.Select(self, self.active and self.enabledState) end
         paintButton(self)
     end
     b:SetScript("OnEnter", function(self)
@@ -202,14 +253,16 @@ function UIKit:CreateButton(parent, width, height, text, accent, fontObject)
     b:SetScript("OnMouseDown", function(self) if self.enabledState then self.label:SetPoint("CENTER", 1, -1) end end)
     b:SetScript("OnMouseUp", function(self) self.label:SetPoint("CENTER", 0, 0) end)
     b:SetLabel(text)
+    if ns.Skin then
+        local t = toneName and BUTTON_TONES[toneName]
+        ns.Skin.Button(b, t and t.skin or (b.accent and "green" or nil))
+    end
     paintButton(b)
-    if ns.Skin then ns.Skin.Button(b, accent and "green") end
     return b
 end
 
 function UIKit:CreateCloseButton(parent, onClick)
-    local close = self:CreateButton(parent, 22, 22, "X")
-    if ns.Skin then ns.Skin.Button(close, "red") end
+    local close = self:CreateButton(parent, 22, 22, "X", "red")
     close:SetFrameLevel(parent:GetFrameLevel() + 3)
     close:SetScript("OnClick", onClick)
     return close
@@ -416,12 +469,13 @@ function UIKit:ShowMenu(anchor, items, opts)
         return
     end
     if not menu then
-        menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        menu = CreateFrame("Frame", "BayzUIErrorCatcherDropdownMenu", UIParent, "BackdropTemplate")
         menu:SetFrameStrata("FULLSCREEN_DIALOG")
         menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
         self:ApplyBackdrop(menu, 1, 1)
         if ns.Skin then ns.Skin.Card(menu) end
+        if UISpecialFrames then table.insert(UISpecialFrames, "BayzUIErrorCatcherDropdownMenu") end
         menu.rows = {}
         menu:Hide()
         menu:SetScript("OnShow", function() watchOutsideClicks(true) end)
@@ -453,8 +507,25 @@ function UIKit:ShowMenu(anchor, items, opts)
             row.sub:SetPoint("RIGHT", -6, 0)
             row.sub:SetJustifyH("RIGHT")
             row.sub:SetTextColor(rgba(S.textMuted))
-            row:SetScript("OnEnter", function(r) r.hl:Show() end)
-            row:SetScript("OnLeave", function(r) r.hl:Hide() end)
+            row:SetScript("OnEnter", function(r)
+                r.hl:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.18)
+                r.hl:Show()
+            end)
+            row:SetScript("OnLeave", function(r)
+                r.text:ClearAllPoints()
+                r.text:SetPoint("LEFT", 8, 0)
+                r.hl:Hide()
+            end)
+            row:SetScript("OnMouseDown", function(r)
+                r.text:ClearAllPoints()
+                r.text:SetPoint("LEFT", 9, -1)
+                r.hl:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.30)
+            end)
+            row:SetScript("OnMouseUp", function(r)
+                r.text:ClearAllPoints()
+                r.text:SetPoint("LEFT", 8, 0)
+                r.hl:SetColorTexture(S.accent[1], S.accent[2], S.accent[3], 0.18)
+            end)
             menu.rows[i] = row
         end
         local col = math.floor((i - 1) / perColumn)
