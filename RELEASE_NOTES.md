@@ -1,11 +1,9 @@
-# v1.0.0
+# v1.0.1
 
 ### 한국어
-- **BayzUI - Error Catcher** 정식 첫 출시 (WoW Forever 1.60.1 대응).
-- 화면을 가리지 않고 Lua 오류·동작 차단(taint)·경고를 깔끔하게 수집.
-- 호출 순서와 변수 값을 한 번에 복사할 수 있는 뷰어와 세션별 기록 제공.
+- 오류 기록 창 UI와 크기 조절 핸들 겹침을 정비하고 공용 설정·디자인·런처 자석 정렬을 적용했습니다.
+- 공유 채널·게임패드 공용 라이브러리를 최신 버전으로 갱신했습니다.
 
 ### English
-- Initial release of **BayzUI - Error Catcher** for WoW Forever 1.60.1.
-- Captures Lua errors, blocked addon actions, and taint warnings without flooding your screen.
-- Clean copyable stack trace & local variable viewer with session history.
+- Polished the error log window UI, fixed duplicate resize grip overlap, and applied unified settings, styling, and magnetic launcher docking.
+- Updated shared channel and gamepad support libraries.
