@@ -202,8 +202,8 @@ local function paintButton(b)
     end
 end
 
-function UIKit:CreateButton(parent, width, height, text, accent, fontObject)
-    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+function UIKit:CreateButton(parent, width, height, text, accent, fontObject, template)
+    local b = CreateFrame("Button", nil, parent, template or "BackdropTemplate")
     b:SetSize(width, height)
     self:ApplyBackdrop(b)
     b.label = b:CreateFontString(nil, "OVERLAY", fontObject or "GameFontHighlight")

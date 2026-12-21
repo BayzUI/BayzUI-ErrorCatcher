@@ -467,18 +467,60 @@ local function buildWindow()
         end
     end)
 
-    window.reloadBtn = UIKit:CreateButton(window, 76, 24, "", false, "GameFontHighlightSmall")
-    window.reloadBtn:SetPoint("LEFT", window.clearBtn, "RIGHT", 5, 0)
-    window.reloadBtn.tooltip = function() return ns:L("tip_reloadUI") end
-    window.reloadBtn:SetScript("OnClick", function()
-        if type(InCombatLockdown) == "function" and InCombatLockdown() then
-            local msg = ns:L("reloadCombatWarn")
-            ns.Print(msg)
-            if window.info then window.info:SetText(msg) end
-            return
+    local function makeReloadBtn(secure)
+        local tpl = secure and "SecureActionButtonTemplate,BackdropTemplate" or "BackdropTemplate"
+        local btn = UIKit:CreateButton(window, 76, 24, "", false, "GameFontHighlightSmall", tpl)
+        btn:SetPoint("LEFT", window.clearBtn, "RIGHT", 5, 0)
+        btn.tooltip = function() return ns:L("tip_reloadUI") end
+        if secure then
+            btn._isSecure = true
+            if btn.RegisterForClicks then btn:RegisterForClicks("LeftButtonUp") end
+            if btn.SetAttribute then
+                btn:SetAttribute("useOnKeyDown", false)
+                btn:SetAttribute("type", "macro")
+                btn:SetAttribute("macrotext", "/stopmacro [combat]\n/reload")
+            end
+            if btn.HookScript then
+                btn:HookScript("PreClick", function()
+                    if type(InCombatLockdown) == "function" and InCombatLockdown() then
+                        local msg = ns:L("reloadCombatWarn")
+                        ns.Print(msg)
+                        if window.info then window.info:SetText(msg) end
+                    end
+                end)
+            end
+        else
+            btn:SetScript("OnClick", function()
+                if type(InCombatLockdown) == "function" and InCombatLockdown() then
+                    local msg = ns:L("reloadCombatWarn")
+                    ns.Print(msg)
+                    if window.info then window.info:SetText(msg) end
+                end
+            end)
         end
-        if type(ReloadUI) == "function" then ReloadUI() end
-    end)
+        return btn
+    end
+    local inCombatBuild = type(InCombatLockdown) == "function" and InCombatLockdown() or false
+    window.reloadBtn = makeReloadBtn(not inCombatBuild)
+    if inCombatBuild then
+        local waiter = CreateFrame("Frame")
+        waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        waiter:SetScript("OnEvent", function(self)
+            if type(InCombatLockdown) == "function" and InCombatLockdown() then return end
+            self:UnregisterAllEvents()
+            if window and window.reloadBtn and not window.reloadBtn._isSecure then
+                local old = window.reloadBtn
+                old:Hide()
+                local sec = makeReloadBtn(true)
+                sec:SetLabel(ns:L("reloadUI"))
+                window.reloadBtn = sec
+                if window.testBtn then
+                    window.testBtn:ClearAllPoints()
+                    window.testBtn:SetPoint("LEFT", sec, "RIGHT", 5, 0)
+                end
+            end
+        end)
+    end
 
     window.testBtn = UIKit:CreateButton(window, 82, 24, "", false, "GameFontHighlightSmall")
     window.testBtn:SetPoint("LEFT", window.reloadBtn, "RIGHT", 5, 0)
