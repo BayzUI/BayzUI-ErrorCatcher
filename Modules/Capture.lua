@@ -487,8 +487,107 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
-for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "LUA_WARNING", "PLAYER_REGEN_ENABLED" }) do
+for _, event in ipairs({ "ADDON_ACTION_BLOCKED", "ADDON_ACTION_FORBIDDEN", "MACRO_ACTION_BLOCKED", "LUA_WARNING", "TOO_MANY_LUA_ERRORS", "PLAYER_REGEN_ENABLED" }) do
     pcall(frame.RegisterEvent, frame, event)
+end
+
+local pendingDisableTrigger
+local function sortRankingDesc(a, b)
+    if a.hits ~= b.hits then return a.hits > b.hits end
+    if a.unique ~= b.unique then return a.unique > b.unique end
+    return (a.addon or "") < (b.addon or "")
+end
+
+function ns.GetAddonRanking(scope)
+    local byAddon = {}
+    local db = ns.db
+    local curSession = db and db.session or 0
+    for _, entry in ipairs(getLog()) do
+        local addon = entry.addon or "?"
+        local include = false
+        if scope == "current" or scope == true then
+            include = (entry.session == curSession)
+        elseif scope == "previous" then
+            include = (curSession > 1 and entry.session == (curSession - 1))
+        elseif scope == "all" then
+            include = true
+        else
+            include = (db and db.showOlder) or (entry.session == curSession)
+        end
+        if include
+            and (not ns.IsAddonMuted(addon))
+            and (not ns.IsKeyIgnored(entry.key))
+            and (not (db and db.onlyBayzUI) or addon:find("^BayzUI")) then
+            local row = byAddon[addon]
+            if not row then
+                row = { addon = addon, unique = 0, hits = 0, blocked = 0, latest = 0 }
+                byAddon[addon] = row
+            end
+            row.unique = row.unique + 1
+            row.hits = row.hits + (tonumber(entry.count) or 1)
+            if entry.kind == "blocked" then row.blocked = row.blocked + (tonumber(entry.count) or 1) end
+            if (tonumber(entry.last) or 0) > row.latest then row.latest = tonumber(entry.last) or 0 end
+        end
+    end
+    local out = {}
+    for _, row in pairs(byAddon) do out[#out + 1] = row end
+    table.sort(out, sortRankingDesc)
+    return out
+end
+
+function ns.RecordDisableWarning(trigger)
+    if not ns.db then
+        pendingDisableTrigger = trigger or "TOO_MANY_LUA_ERRORS"
+        return nil
+    end
+    local curRank = ns.GetAddonRanking("current")
+    local prevRank = ns.GetAddonRanking("previous")
+    local curTotal, prevTotal = 0, 0
+    local topList = {}
+    for i, row in ipairs(curRank) do
+        curTotal = curTotal + row.hits
+        if i <= 5 then
+            topList[#topList + 1] = { addon = row.addon, hits = row.hits, unique = row.unique }
+        end
+    end
+    for _, row in ipairs(prevRank) do prevTotal = prevTotal + row.hits end
+    local rec = {
+        trigger = safeString(trigger) or "TOO_MANY_LUA_ERRORS",
+        time = now(),
+        session = ns.db.session or 0,
+        topAddon = curRank[1] and curRank[1].addon or nil,
+        topHits = curRank[1] and curRank[1].hits or 0,
+        topUnique = curRank[1] and curRank[1].unique or 0,
+        totalHits = curTotal,
+        prevSession = (ns.db.session or 0) > 1 and ((ns.db.session or 0) - 1) or 0,
+        prevTopAddon = prevRank[1] and prevRank[1].addon or nil,
+        prevTopHits = prevRank[1] and prevRank[1].hits or 0,
+        prevTotalHits = prevTotal,
+        top = topList,
+    }
+    ns.db.disableWarning = rec
+    notify()
+    return rec
+end
+
+function ns.GetDisableWarning()
+    return ns.db and ns.db.disableWarning or nil
+end
+
+function ns.ClearDisableWarning()
+    if ns.db then
+        ns.db.disableWarning = nil
+        flushNotify()
+    end
+end
+
+if type(hooksecurefunc) == "function" and type(_G.StaticPopup_Show) == "function" then
+    pcall(hooksecurefunc, "StaticPopup_Show", function(which)
+        if type(_G.issecretvalue) == "function" and _G.issecretvalue(which) then return end
+        if which == "TOO_MANY_LUA_ERRORS" or which == "ADDON_ACTION_FORBIDDEN" then
+            ns.RecordDisableWarning("POPUP:" .. which)
+        end
+    end)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -497,6 +596,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
             ns:InitDB()
             for _, entry in ipairs(pending) do store(entry) end
             pending, pendingByKey = {}, {}
+            if pendingDisableTrigger then
+                local trig = pendingDisableTrigger
+                pendingDisableTrigger = nil
+                ns.RecordDisableWarning(trig)
+            end
         end
         return
     end
@@ -508,6 +612,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     end
     if event == "PLAYER_REGEN_ENABLED" then
         if ns.FlushCombatNotice then ns.FlushCombatNotice() end
+        return
+    end
+    if event == "TOO_MANY_LUA_ERRORS" then
+        ns.RecordDisableWarning("TOO_MANY_LUA_ERRORS")
+        record("warning", "[TOO_MANY_LUA_ERRORS] Blizzard addon error threshold warning triggered", nil, nil)
         return
     end
     if event == "LUA_WARNING" then

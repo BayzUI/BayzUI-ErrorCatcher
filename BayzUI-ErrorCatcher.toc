@@ -1,4 +1,4 @@
-## Interface: 16001
+## Interface: 16001, 16002
 ## Title: BayzUI - Error Catcher
 ## Title-enUS: BayzUI - Error Catcher
 ## Title-koKR: BayzUI - Error Catcher

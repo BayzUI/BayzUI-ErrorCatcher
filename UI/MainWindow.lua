@@ -9,8 +9,38 @@ local LIST_WIDTH = 268
 local window, launcher, optionsPanel, settingsWin
 local selected
 local markdownEntry
+local rankingMode = false
 local clearConfirmArmed = false
 local clearConfirmToken = 0
+
+local function formatRankingReport()
+    local lines = {}
+    lines[#lines + 1] = "=== " .. ns:L("rankHeader") .. " ==="
+    local rank = ns.GetAddonRanking and ns.GetAddonRanking() or {}
+    if #rank == 0 then
+        lines[#lines + 1] = ns:L("rankEmpty")
+    else
+        for i, row in ipairs(rank) do
+            lines[#lines + 1] = string.format(ns:L("rankHitsLine"), i, row.addon or "?", row.hits or 0, row.unique or 0)
+        end
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "=== " .. ns:L("warnHeader") .. " ==="
+    local warn = ns.GetDisableWarning and ns.GetDisableWarning() or nil
+    if not warn then
+        lines[#lines + 1] = ns:L("warnNone")
+    else
+        lines[#lines + 1] = string.format(ns:L("warnTrigger"), warn.trigger or "?")
+        lines[#lines + 1] = string.format(ns:L("warnCur"), tonumber(warn.session) or 0,
+            warn.topAddon or ns:L("kpi_none"), tonumber(warn.topHits) or 0, tonumber(warn.totalHits) or 0)
+        if (tonumber(warn.prevSession) or 0) > 0 then
+            lines[#lines + 1] = string.format(ns:L("warnPrev"), tonumber(warn.prevSession) or 0,
+                warn.prevTopAddon or ns:L("kpi_none"), tonumber(warn.prevTopHits) or 0, tonumber(warn.prevTotalHits) or 0)
+        end
+    end
+    return table.concat(lines, "\n")
+end
+ns.FormatRankingReport = formatRankingReport
 local filterState = { search = "", kind = "all", addon = "all" }
 local KIND_FILTERS = { "all", "error", "blocked", "warning" }
 
@@ -295,6 +325,51 @@ local function buildWindow()
         tile.value:SetJustifyH("LEFT")
         tile.value:SetWordWrap(false)
         tile.key = key
+        if key == "topAddon" then
+            tile:EnableMouse(true)
+            tile:SetScript("OnEnter", function(self)
+                if not GameTooltip then return end
+                GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+                GameTooltip:SetText(ns:L("rankHeader"), 1, 0.85, 0.2, 1, true)
+                local rank = ns.GetAddonRanking and ns.GetAddonRanking() or {}
+                if #rank == 0 then
+                    GameTooltip:AddLine(ns:L("rankEmpty"), 0.72, 0.76, 0.80, true)
+                else
+                    for i = 1, math.min(5, #rank) do
+                        local r = rank[i]
+                        GameTooltip:AddDoubleLine(
+                            string.format("#%d %s", i, r.addon or "?"),
+                            string.format("%d (%d)", r.hits or 0, r.unique or 0),
+                            0.92, 0.94, 0.96, 1, 0.78, 0.28)
+                    end
+                end
+                local warn = ns.GetDisableWarning and ns.GetDisableWarning() or nil
+                if warn then
+                    GameTooltip:AddLine(" ")
+                    GameTooltip:AddLine(ns:L("warnHeader"), 1, 0.45, 0.40, true)
+                    GameTooltip:AddLine(string.format(ns:L("warnCur"), tonumber(warn.session) or 0,
+                        warn.topAddon or ns:L("kpi_none"), tonumber(warn.topHits) or 0, tonumber(warn.totalHits) or 0),
+                        0.95, 0.82, 0.78, true)
+                    if (tonumber(warn.prevSession) or 0) > 0 then
+                        GameTooltip:AddLine(string.format(ns:L("warnPrev"), tonumber(warn.prevSession) or 0,
+                            warn.prevTopAddon or ns:L("kpi_none"), tonumber(warn.prevTopHits) or 0, tonumber(warn.prevTotalHits) or 0),
+                            0.80, 0.84, 0.88, true)
+                    end
+                end
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine(ns:L("rankTipHint"), 0.65, 0.85, 1, true)
+                GameTooltip:Show()
+            end)
+            tile:SetScript("OnLeave", function()
+                if GameTooltip then GameTooltip:Hide() end
+            end)
+            tile:SetScript("OnMouseUp", function(_, btn)
+                if btn ~= "LeftButton" then return end
+                rankingMode = not rankingMode
+                markdownEntry = nil
+                ns.RefreshWindow()
+            end)
+        end
         window.kpiChips[idx] = tile
     end
 
@@ -381,6 +456,7 @@ local function buildWindow()
     window.mdBtn:SetPoint("RIGHT", window.copyBtn, "LEFT", -4, 0)
     window.mdBtn:SetScript("OnClick", function()
         if not selected then return end
+        rankingMode = false
         markdownEntry = selected
         local md = ns.FormatMarkdownReport(selected)
         window.detail:SetDetail(md)
@@ -500,30 +576,40 @@ local function buildWindow()
         end
         return btn
     end
-    local inCombatBuild = type(InCombatLockdown) == "function" and InCombatLockdown() or false
-    window.reloadBtn = makeReloadBtn(not inCombatBuild)
-    if inCombatBuild then
-        local waiter = CreateFrame("Frame")
-        waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
-        waiter:SetScript("OnEvent", function(self)
-            if type(InCombatLockdown) == "function" and InCombatLockdown() then return end
-            self:UnregisterAllEvents()
-            if window and window.reloadBtn and not window.reloadBtn._isSecure then
-                local old = window.reloadBtn
-                old:Hide()
-                local sec = makeReloadBtn(true)
-                sec:SetLabel(ns:L("reloadUI"))
-                window.reloadBtn = sec
-                if window.testBtn then
-                    window.testBtn:ClearAllPoints()
-                    window.testBtn:SetPoint("LEFT", sec, "RIGHT", 5, 0)
-                end
+    -- 보안 버튼이 붙어 있으면 창 전체가 보호되어 전투 중 열기·닫기·이동이 막힌다. 전투가 시작되면 보안 버튼을
+    -- 창에서 떼고 일반 버튼을 대신 보이며, 전투가 끝나면 되돌린다.
+    local plainBtn, secureBtn = makeReloadBtn(false), nil
+    window.reloadBtn = plainBtn
+    local function swapReloadBtn(secure)
+        if type(InCombatLockdown) == "function" and InCombatLockdown() then return end
+        if secure then
+            secureBtn = secureBtn or makeReloadBtn(true)
+            secureBtn:SetParent(window)
+            secureBtn:SetFrameLevel(plainBtn:GetFrameLevel())
+            secureBtn:ClearAllPoints()
+            secureBtn:SetPoint("LEFT", window.clearBtn, "RIGHT", 5, 0)
+            secureBtn:Show()
+            plainBtn:Hide()
+        else
+            plainBtn:Show()
+            if secureBtn then
+                secureBtn:Hide()
+                secureBtn:ClearAllPoints()
+                secureBtn:SetParent(UIParent)
             end
-        end)
+        end
+        window.reloadBtn = secure and secureBtn or plainBtn
+        window.reloadBtn:SetLabel(ns:L("reloadUI"))
     end
+    local reloadWatch = CreateFrame("Frame")
+    reloadWatch:RegisterEvent("PLAYER_REGEN_DISABLED")
+    reloadWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    reloadWatch:SetScript("OnEvent", function(_, event) swapReloadBtn(event == "PLAYER_REGEN_ENABLED") end)
+    plainBtn:SetLabel(ns:L("reloadUI"))
+    swapReloadBtn(true)
 
     window.testBtn = UIKit:CreateButton(window, 82, 24, "", false, "GameFontHighlightSmall")
-    window.testBtn:SetPoint("LEFT", window.reloadBtn, "RIGHT", 5, 0)
+    window.testBtn:SetPoint("LEFT", plainBtn, "RIGHT", 5, 0)
     window.testBtn:SetScript("OnClick", ns.MakeTestError)
 
     window.langBtn = UIKit:CreateButton(window, 120, 24, "", false, "GameFontHighlightSmall")
@@ -627,9 +713,15 @@ function ns.RefreshWindow()
                 ns.FitText(tile.value, tostring(stats.bayzuiCount), maxValW, 13, 9)
                 tile.value:SetTextColor(rgba(stats.bayzuiCount > 0 and S().accent or green))
             elseif tile.key == "topAddon" then
-                local topTxt = stats.topAddon and (stats.topAddon .. " (" .. stats.topCount .. ")") or ns:L("kpi_none")
+                local warn = ns.GetDisableWarning and ns.GetDisableWarning() or nil
+                local suffix = warn and " [!]" or ""
+                local topTxt = (stats.topAddon and (stats.topAddon .. " (" .. stats.topCount .. ")") or ns:L("kpi_none")) .. suffix
                 ns.FitText(tile.value, topTxt, maxValW, 12, 8)
-                tile.value:SetTextColor(rgba(stats.topAddon and S().warning or S().textMuted))
+                tile.value:SetTextColor(rgba((warn or rankingMode) and S().accent or (stats.topAddon and S().warning or S().textMuted)))
+                if tile.SetBackdropBorderColor then
+                    local bc = rankingMode and S().accent or (warn and S().warning or S().border)
+                    tile:SetBackdropBorderColor(bc[1], bc[2], bc[3], 1)
+                end
             elseif tile.key == "stored" then
                 ns.FitText(tile.value, tostring(stats.totalStored) .. " / " .. tostring(stats.maxEntries), maxValW, 13, 9)
                 tile.value:SetTextColor(rgba(S().textBody))
@@ -660,7 +752,11 @@ function ns.RefreshWindow()
     window.empty:SetText(ns:L("empty"))
     window.empty:SetShown(#entries == 0)
 
-    if selected then
+    if rankingMode then
+        window.info:SetText(ns:L("rankHeader"))
+        local report = formatRankingReport()
+        if window.detail.text ~= report then window.detail:SetDetail(report) end
+    elseif selected then
         if markdownEntry == selected then
             window.info:SetText(ns:L("markdownReady"))
         else
@@ -675,7 +771,7 @@ function ns.RefreshWindow()
         if window.detail.text ~= "" then window.detail:SetDetail("") end
     end
     window.copyBtn:SetLabel(ns:L("copyShort"))
-    window.copyBtn:SetEnabledState(selected ~= nil)
+    window.copyBtn:SetEnabledState(selected ~= nil or rankingMode == true)
     if window.mdBtn then
         window.mdBtn:SetLabel(ns:L("mdShort"))
         window.mdBtn:SetEnabledState(selected ~= nil)
