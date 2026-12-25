@@ -1,11 +1,13 @@
-# v1.0.4
+# v1.0.5
 
 ### 한국어
-- 추가: 애드온별 오류 순위. 어떤 애드온에서 오류가 가장 많이 났는지 한눈에 볼 수 있습니다.
-- 추가: 게임이 오류가 너무 많다고 경고했을 때 오류가 가장 많던 애드온을 이번 접속과 직전 접속에 대해 보여줍니다.
-- 수정: 전투 중에 오류 창을 열고 닫거나 옮길 때 막히던 문제. UI 재시작 버튼은 전투가 끝나면 다시 쓸 수 있습니다.
+- 변경: 처음 설치하면 오류 창이 새 기본 위치에서 열립니다.
+- 새로 설치한 경우, 위치 초기화를 누르면 이 새 기본 위치로 돌아갑니다.
+- 변경: 처음 설치하면 화면의 애드온 아이콘 줄이 새 기본 위치에서 시작합니다.
+- 이미 쓰고 계신 분의 위치와 설정은 바뀌지 않습니다.
 
 ### English
-- Added: error ranking by addon, so you can see at a glance which addon causes the most errors.
-- Added: when the game warns about too many errors, the addon with the most errors at that moment is recorded for this session and the previous one.
-- Fixed: the error window could not be opened, closed or moved in combat. The reload button works again once combat ends.
+- Changed: on a first install, the error window opens at a new default place.
+- On a new install, resetting the position returns to this new default place.
+- Changed: on a first install, the row of addon icons starts at a new default place.
+- If you already use this addon, your places and settings stay as they are.
