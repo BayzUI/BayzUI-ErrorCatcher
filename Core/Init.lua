@@ -91,8 +91,16 @@ function ns.FitText(fs, text, maxWidth, baseSize, minSize)
     end
 end
 
+-- First install only: accounts that already have saved settings keep theirs (db.firstLayout marks the new ones).
+function ns.FirstLayout(db)
+    db.frames.main = { "TOP", "TOP", -385, -82 }
+end
+
 function ns:InitDB()
-    if type(_G.BayzUI_ErrorCatcherDB) ~= "table" then _G.BayzUI_ErrorCatcherDB = {} end
+    if type(_G.BayzUI_ErrorCatcherDB) ~= "table" then
+        _G.BayzUI_ErrorCatcherDB = { firstLayout = 1, frames = {} }
+        ns.FirstLayout(_G.BayzUI_ErrorCatcherDB)
+    end
     local db = _G.BayzUI_ErrorCatcherDB
     for key, value in pairs(self.DEFAULTS) do
         if db[key] == nil then db[key] = (type(value) == "table") and {} or value end

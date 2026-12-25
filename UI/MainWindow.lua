@@ -897,6 +897,7 @@ local function ensureSettingsWindow()
                             { kind = "action", key = "resetPos", tone = "steel", text = function() return ns:L("btn_resetPos") end,
                                 run = function(w)
                                     ns.db.frames.main = nil
+                                    if ns.db.firstLayout then ns.FirstLayout(ns.db) end
                                     ns.db.frames.mainSize = nil
                                     ns.db.frames.icon = nil
                                     ns.db.frames.settings = nil
@@ -904,8 +905,9 @@ local function ensureSettingsWindow()
                                     ns.PlaceLauncherDefault(ns.CreateLauncher())
                                     if window then
                                         window:SetSize(WIDTH, HEIGHT)
+                                        local p = ns.db.frames.main or { "CENTER", "CENTER", 0, 0 }
                                         window:ClearAllPoints()
-                                        window:SetPoint("CENTER")
+                                        window:SetPoint(p[1], UIParent, p[2], p[3], p[4])
                                         layoutWindow()
                                     end
                                     if w then w:ResetPlace() end
@@ -1011,7 +1013,7 @@ end
 function ns.PlaceLauncherDefault(btn)
     local gp = _G.BayzUI_GamePad or ns.GamePad
     if gp and gp.PlaceLauncherDefault then
-        gp.PlaceLauncherDefault(btn)
+        gp.PlaceLauncherDefault(btn, ns.db and ns.db.firstLayout)
         return
     end
     btn:ClearAllPoints()
