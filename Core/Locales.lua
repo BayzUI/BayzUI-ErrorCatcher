@@ -643,6 +643,7 @@ for lang, extra in pairs({
         warnCur = "당시 접속 (#%d): 최다 %s (%d회) / 전체 %d회",
         warnPrev = "직전 접속 (#%d): 최다 %s (%d회) / 전체 %d회",
         warnTrigger = "감지 원인: %s",
+        warnBlocked = "차단된 애드온 (#%d): %s",
         tip_rankBtn = "애드온별 오류 횟수 순위와 블리자드 '모든 애드온 사용 안 함' 경고 시점의 최다 오류 애드온(이번/직전 접속)을 요약해 보여줍니다.",
     },
     enUS = {
@@ -656,6 +657,7 @@ for lang, extra in pairs({
         warnCur = "Triggered session (#%d): Top %s (%d hits) / Total %d",
         warnPrev = "Previous session (#%d): Top %s (%d hits) / Total %d",
         warnTrigger = "Trigger: %s",
+        warnBlocked = "Blocked addon (#%d): %s",
         tip_rankBtn = "Shows per-addon error hit rankings and which addon caused Blizzard's 'Disable all addons' warning across current vs previous sessions.",
     },
     deDE = {
@@ -669,6 +671,7 @@ for lang, extra in pairs({
         warnCur = "Sitzung (#%d): Top %s (%d) / Gesamt %d",
         warnPrev = "Vorherige Sitzung (#%d): Top %s (%d) / Gesamt %d",
         warnTrigger = "Auslöser: %s",
+        warnBlocked = "Blockiertes Addon (#%d): %s",
         tip_rankBtn = "Zeigt die Fehler-Rangliste pro Addon sowie die Ursache einer Blizzard-Warnung (aktuelle vs. vorherige Sitzung).",
     },
     frFR = {
@@ -682,6 +685,7 @@ for lang, extra in pairs({
         warnCur = "Session (#%d) : Top %s (%d) / Total %d",
         warnPrev = "Session préc. (#%d) : Top %s (%d) / Total %d",
         warnTrigger = "Source : %s",
+        warnBlocked = "Addon bloqué (#%d) : %s",
         tip_rankBtn = "Affiche le classement des erreurs par addon et l'addon principal lors de l'alerte Blizzard (session actuelle vs précédente).",
     },
     esES = {
@@ -695,6 +699,7 @@ for lang, extra in pairs({
         warnCur = "Sesión (#%d): Top %s (%d) / Total %d",
         warnPrev = "Sesión ant. (#%d): Top %s (%d) / Total %d",
         warnTrigger = "Origen: %s",
+        warnBlocked = "Addon bloqueado (#%d): %s",
         tip_rankBtn = "Muestra el ranking de errores por addon y qué addon provocó el aviso de Blizzard entre la sesión actual y la anterior.",
     },
     ruRU = {
@@ -708,6 +713,7 @@ for lang, extra in pairs({
         warnCur = "Сеанс (#%d): Топ %s (%d) / Всего %d",
         warnPrev = "Пред. сеанс (#%d): Топ %s (%d) / Всего %d",
         warnTrigger = "Источник: %s",
+        warnBlocked = "Заблокированный аддон (#%d): %s",
         tip_rankBtn = "Показывает рейтинг ошибок по аддонам и главный источник предупреждения Blizzard за текущий и прошлый сеансы.",
     },
     zhCN = {
@@ -721,6 +727,7 @@ for lang, extra in pairs({
         warnCur = "触发登录 (#%d)：最多 %s (%d次) / 共 %d次",
         warnPrev = "上次登录 (#%d)：最多 %s (%d次) / 共 %d次",
         warnTrigger = "触发来源：%s",
+        warnBlocked = "被阻止的插件 (#%d)：%s",
         tip_rankBtn = "汇总各插件错误次数排行，并记录暴雪“禁用全部插件”警告触发时本次与上次登录的头号报错插件。",
     },
     zhTW = {
@@ -734,6 +741,7 @@ for lang, extra in pairs({
         warnCur = "觸發登入 (#%d)：最多 %s (%d次) / 共 %d次",
         warnPrev = "上次登入 (#%d)：最多 %s (%d次) / 共 %d次",
         warnTrigger = "觸發來源：%s",
+        warnBlocked = "被阻止的插件 (#%d)：%s",
         tip_rankBtn = "彙整各插件錯誤次數排行，並記錄暴雪「停用全部插件」警告觸發時本次與上次登入的頭號報錯插件。",
     },
 }) do

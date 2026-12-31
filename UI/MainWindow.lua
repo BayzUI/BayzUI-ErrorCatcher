@@ -13,6 +13,15 @@ local rankingMode = false
 local clearConfirmArmed = false
 local clearConfirmToken = 0
 
+-- the popup about one blocked addon names that addon; the "too many errors" warning names the noisiest one
+local function warningSummary(warn)
+    if warn.blockedAddon then
+        return string.format(ns:L("warnBlocked"), tonumber(warn.session) or 0, warn.blockedAddon)
+    end
+    return string.format(ns:L("warnCur"), tonumber(warn.session) or 0,
+        warn.topAddon or ns:L("kpi_none"), tonumber(warn.topHits) or 0, tonumber(warn.totalHits) or 0)
+end
+
 local function formatRankingReport()
     local lines = {}
     lines[#lines + 1] = "=== " .. ns:L("rankHeader") .. " ==="
@@ -31,9 +40,8 @@ local function formatRankingReport()
         lines[#lines + 1] = ns:L("warnNone")
     else
         lines[#lines + 1] = string.format(ns:L("warnTrigger"), warn.trigger or "?")
-        lines[#lines + 1] = string.format(ns:L("warnCur"), tonumber(warn.session) or 0,
-            warn.topAddon or ns:L("kpi_none"), tonumber(warn.topHits) or 0, tonumber(warn.totalHits) or 0)
-        if (tonumber(warn.prevSession) or 0) > 0 then
+        lines[#lines + 1] = warningSummary(warn)
+        if not warn.blockedAddon and (tonumber(warn.prevSession) or 0) > 0 then
             lines[#lines + 1] = string.format(ns:L("warnPrev"), tonumber(warn.prevSession) or 0,
                 warn.prevTopAddon or ns:L("kpi_none"), tonumber(warn.prevTopHits) or 0, tonumber(warn.prevTotalHits) or 0)
         end
@@ -92,6 +100,7 @@ local function createRow(list)
     row:SetScript("OnClick", function(self)
         selected = self.entry
         markdownEntry = nil
+        rankingMode = false
         ns.RefreshWindow()
     end)
     row:SetScript("OnEnter", function(self) self.hover = true ns.PaintRow(self) end)
@@ -347,10 +356,8 @@ local function buildWindow()
                 if warn then
                     GameTooltip:AddLine(" ")
                     GameTooltip:AddLine(ns:L("warnHeader"), 1, 0.45, 0.40, true)
-                    GameTooltip:AddLine(string.format(ns:L("warnCur"), tonumber(warn.session) or 0,
-                        warn.topAddon or ns:L("kpi_none"), tonumber(warn.topHits) or 0, tonumber(warn.totalHits) or 0),
-                        0.95, 0.82, 0.78, true)
-                    if (tonumber(warn.prevSession) or 0) > 0 then
+                    GameTooltip:AddLine(warningSummary(warn), 0.95, 0.82, 0.78, true)
+                    if not warn.blockedAddon and (tonumber(warn.prevSession) or 0) > 0 then
                         GameTooltip:AddLine(string.format(ns:L("warnPrev"), tonumber(warn.prevSession) or 0,
                             warn.prevTopAddon or ns:L("kpi_none"), tonumber(warn.prevTopHits) or 0, tonumber(warn.prevTotalHits) or 0),
                             0.80, 0.84, 0.88, true)
@@ -456,8 +463,11 @@ local function buildWindow()
     window.mdBtn:SetPoint("RIGHT", window.copyBtn, "LEFT", -4, 0)
     window.mdBtn:SetScript("OnClick", function()
         if not selected then return end
-        rankingMode = false
         markdownEntry = selected
+        if rankingMode then
+            rankingMode = false
+            ns.RefreshWindow()
+        end
         local md = ns.FormatMarkdownReport(selected)
         window.detail:SetDetail(md)
         window.detail:SelectAll()
@@ -776,17 +786,19 @@ function ns.RefreshWindow()
         window.mdBtn:SetLabel(ns:L("mdShort"))
         window.mdBtn:SetEnabledState(selected ~= nil)
     end
+    -- the ranking covers the selected error: no removing or hiding of an error that is not on screen
+    local target = not rankingMode and selected or nil
     if window.ignoreBtn then
         window.ignoreBtn:SetLabel(ns:L("ignoreShort"))
-        window.ignoreBtn:SetEnabledState(selected ~= nil and type(selected.key) == "string" and selected.key ~= "")
+        window.ignoreBtn:SetEnabledState(target ~= nil and type(target.key) == "string" and target.key ~= "")
     end
     if window.muteBtn then
-        local canMute = selected ~= nil and type(selected.addon) == "string" and selected.addon ~= "" and selected.addon ~= "?"
+        local canMute = target ~= nil and type(target.addon) == "string" and target.addon ~= "" and target.addon ~= "?"
         window.muteBtn:SetLabel(ns:L("muteAddon"))
         window.muteBtn:SetEnabledState(canMute)
     end
     window.removeBtn:SetLabel(ns:L("removeShort"))
-    window.removeBtn:SetEnabledState(selected ~= nil)
+    window.removeBtn:SetEnabledState(target ~= nil)
 
     window.clearBtn:SetLabel(ns:L(clearConfirmArmed and "clearConfirm" or "clearAll"))
     window.clearBtn:SetTone(clearConfirmArmed and "gold" or "red")
